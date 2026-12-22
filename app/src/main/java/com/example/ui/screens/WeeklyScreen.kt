@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlayArrow
@@ -28,6 +29,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,12 +72,23 @@ fun WeeklyScreen(
     contentPadding: PaddingValues
 ) {
     val context = LocalContext.current
-    var memberName by remember { mutableStateOf("") }
-    var memberAvatar by remember { mutableIntStateOf(0) }
+    var memberName by remember { mutableStateOf(state.defaultDisplayName) }
+    var memberAvatar by remember { mutableIntStateOf(state.savedAvatarId) }
     var showEditCodeDialog by remember { mutableStateOf(false) }
 
+    LaunchedEffect(state.defaultDisplayName) {
+        if (memberName.isBlank() && state.defaultDisplayName.isNotBlank()) {
+            memberName = state.defaultDisplayName
+        }
+    }
+    LaunchedEffect(state.savedAvatarId) {
+        if (memberAvatar == 0 && state.savedAvatarId != 0) {
+            memberAvatar = state.savedAvatarId
+        }
+    }
+
     val period = state.periodInfo
-    val leaderboard = state.currentPeriodLeaderboard
+    val leaderboard = state.weeklyEntries
 
     Box(
         modifier = Modifier
@@ -121,6 +135,30 @@ fun WeeklyScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.88f)
                     )
+
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CloudDone,
+                                contentDescription = null,
+                                tint = GoldBright,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "متزامنة سحابياً لجميع أفراد العائلة",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White
+                            )
+                        }
+                    }
 
                     // Permanent Family Code bar
                     Surface(
@@ -235,24 +273,32 @@ fun WeeklyScreen(
 
                     Button(
                         onClick = { onStartChallenge(memberName, memberAvatar) },
-                        enabled = memberName.isNotBlank(),
+                        enabled = memberName.isNotBlank() && !state.isBusy,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(60.dp)
                             .testTag("start_weekly_button"),
                         shape = RoundedCornerShape(16.dp)
                     ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text(
-                            text = stringResource(R.string.action_start_weekly),
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        if (state.isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text(
+                                text = stringResource(R.string.action_start_weekly),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
                     }
                 }
             }
 
-            // Family Weekly Leaderboard
+            // Family Weekly Leaderboard (Cloud-Synced)
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -292,7 +338,7 @@ fun WeeklyScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "لم يشارك أحد في هذه الدورة بعد. كن أول من يفتتح لوحة الشرف العائلية!",
+                                text = "لم يشارك أحد في هذه الدورة بعد. شارك رمز العائلة وكن أول من يفتتح لوحة الشرف العائلية!",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(16.dp)
@@ -346,7 +392,7 @@ fun WeeklyScreen(
                 OutlinedTextField(
                     value = codeInput,
                     onValueChange = { if (it.length <= 16) codeInput = it },
-                    label = { Text("رمز العائلة") },
+                    label = { Text("رمز العائلة (حروف وأرقام إنجليزية)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

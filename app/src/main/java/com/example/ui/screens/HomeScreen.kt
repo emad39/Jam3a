@@ -20,19 +20,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -61,6 +65,8 @@ import com.example.R
 import com.example.ui.components.AvatarPickerRow
 import com.example.ui.components.GoldAccentPill
 import com.example.ui.theme.EmeraldDeep
+import com.example.ui.theme.ErrorContainer
+import com.example.ui.theme.ErrorTerracotta
 import com.example.ui.theme.GoldBright
 import com.example.viewmodel.MajlisUiState
 
@@ -69,8 +75,10 @@ fun HomeScreen(
     state: MajlisUiState,
     onCreateRoom: (hostName: String, avatarId: Int) -> Unit,
     onJoinRoom: (roomCode: String, playerName: String, avatarId: Int) -> Unit,
+    onReconnectLastRoom: () -> Unit,
     onOpenWeekly: () -> Unit,
     onOpenExplorer: () -> Unit,
+    onSignOut: () -> Unit,
     contentPadding: PaddingValues
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -99,7 +107,7 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(210.dp)
+                        .height(214.dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_majlis_banner_1797936039039),
@@ -114,7 +122,7 @@ fun HomeScreen(
                                 Brush.verticalGradient(
                                     colors = listOf(
                                         EmeraldDeep.copy(alpha = 0.25f),
-                                        EmeraldDeep.copy(alpha = 0.88f)
+                                        EmeraldDeep.copy(alpha = 0.90f)
                                     )
                                 )
                             )
@@ -122,29 +130,46 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(20.dp),
+                            .padding(18.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = EmeraldDeep.copy(alpha = 0.78f),
-                            border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.65f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = EmeraldDeep.copy(alpha = 0.78f),
+                                border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.65f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CloudDone,
+                                        contentDescription = null,
+                                        tint = GoldBright,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "متصل أونلاين • ${state.stats?.totalQuestions ?: 5820} سؤال",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = onSignOut,
+                                modifier = Modifier.testTag("sign_out_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Verified,
-                                    contentDescription = null,
-                                    tint = GoldBright,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "${state.stats?.totalQuestions ?: 5820} سؤال موثّق • الدرر السنية",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White
+                                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                                    contentDescription = "تسجيل الخروج",
+                                    tint = Color.White
                                 )
                             }
                         }
@@ -156,7 +181,7 @@ fun HomeScreen(
                                 color = Color.White
                             )
                             Text(
-                                text = "مسابقات دينية عائلية دافئة تجمع الكبار والصغار في جولات سريعة من 60 ثانية",
+                                text = "العبوا معاً مباشرةً من هواتفكم في غرفة واحدة برمز من 6 أرقام",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = 0.92f)
                             )
@@ -165,7 +190,63 @@ fun HomeScreen(
                 }
             }
 
-            // Primary Room Actions (Large Elder & Child Friendly Buttons)
+            if (!state.roomError.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = ErrorContainer,
+                    border = BorderStroke(1.dp, ErrorTerracotta.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = state.roomError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ErrorTerracotta,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+
+            // Quick Reconnect Banner (if player was recently in a room)
+            if (state.lastRoomCode.length == 6) {
+                Surface(
+                    onClick = onReconnectLastRoom,
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("reconnect_last_room_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Replay,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "إعادة الاتصال بالغرفة ${state.lastRoomCode}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "تعود لنفس الغرفة دون فقدان نقاطك",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Primary Online Room Actions
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -186,20 +267,21 @@ fun HomeScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "غرفة المجلس المباشرة",
+                            text = "غرفة المجلس المباشرة (أونلاين)",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
                     Text(
-                        text = "أنشئ غرفة برمز من 6 أرقام وادعُ أفراد العائلة باسم ورمز فقط دون تسجيل.",
+                        text = "المضيف ينشئ غرفة برمز من 6 أرقام، والبقية يدخلون من هواتفهم بنفس الرمز للعب معاً لحظياً.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Button(
                         onClick = { showCreateDialog = true },
+                        enabled = !state.isBusy,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(60.dp)
@@ -209,20 +291,29 @@ fun HomeScreen(
                             containerColor = MaterialTheme.colorScheme.primary
                         )
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.AddCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.size(10.dp))
-                        Text(
-                            text = stringResource(R.string.action_create_room),
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        if (state.isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.AddCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.size(10.dp))
+                            Text(
+                                text = stringResource(R.string.action_create_room),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
                     }
 
                     OutlinedButton(
                         onClick = { showJoinDialog = true },
+                        enabled = !state.isBusy,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(58.dp)
@@ -289,7 +380,7 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                         Text(
-                            text = "تحدٍّ موحّد للعائلة برمز دائم • محاولة واحدة لكل عضو",
+                            text = "لوحة متصدرين سحابية مشتركة للعائلة • محاولة واحدة لكل عضو",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                         )
@@ -372,10 +463,12 @@ fun HomeScreen(
     }
 
     if (showCreateDialog) {
-        HostSetupDialog(
-            title = "إنشاء غرفة مجلس جديدة",
+        RoomSetupDialog(
+            title = "إنشاء غرفة مجلس أونلاين",
             confirmText = "إنشاء الغرفة",
             requireRoomCode = false,
+            initialName = state.defaultDisplayName,
+            initialAvatar = state.savedAvatarId,
             onDismiss = { showCreateDialog = false },
             onConfirm = { _, name, avatarId ->
                 showCreateDialog = false
@@ -385,10 +478,12 @@ fun HomeScreen(
     }
 
     if (showJoinDialog) {
-        HostSetupDialog(
+        RoomSetupDialog(
             title = "الدخول إلى غرفة برمز",
             confirmText = "دخول المجلس",
             requireRoomCode = true,
+            initialName = state.defaultDisplayName,
+            initialAvatar = state.savedAvatarId,
             onDismiss = { showJoinDialog = false },
             onConfirm = { code, name, avatarId ->
                 showJoinDialog = false
@@ -399,16 +494,18 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HostSetupDialog(
+private fun RoomSetupDialog(
     title: String,
     confirmText: String,
     requireRoomCode: Boolean,
+    initialName: String,
+    initialAvatar: Int,
     onDismiss: () -> Unit,
     onConfirm: (roomCode: String, name: String, avatarId: Int) -> Unit
 ) {
     var roomCode by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var avatarId by remember { mutableIntStateOf(0) }
+    var name by remember { mutableStateOf(initialName) }
+    var avatarId by remember { mutableIntStateOf(initialAvatar) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

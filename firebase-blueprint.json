@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player preferences (display name, avatar, permanent family code, last active room code). Contains no PII.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Chosen Arabic or Latin nickname displayed in rooms and leaderboards (1..30 chars)."
+        },
+        "avatarId": {
+          "type": "integer",
+          "description": "Selected symbolic avatar index (0..9)."
+        },
+        "familyCode": {
+          "type": "string",
+          "description": "Permanent family code used for Friday and Ramadan challenges (4..16 chars)."
+        },
+        "lastRoomCode": {
+          "type": "string",
+          "description": "Optional last joined 6-digit room code for quick reconnection."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "avatarId", "familyCode", "createdAt", "updatedAt"]
+    },
+    "OnlineRoom": {
+      "title": "OnlineRoom",
+      "description": "Real-time multiplayer Majlis room keyed by a 6-digit room code. Stores host config, current question state (without correctIndex while ACTIVE), and bounded player map keyed by UID.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "6-digit room code matching the document ID."
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room host (immutable)."
+        },
+        "section": {
+          "type": "string",
+          "enum": ["SIRAH", "PROPHETS", "GENERAL", "QURAN"],
+          "description": "Selected quiz section."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["EASY", "MEDIUM", "HARD", "MIXED"],
+          "description": "Selected difficulty level."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["LOBBY", "ACTIVE", "REVEAL", "PODIUM"],
+          "description": "Current live room phase. PODIUM is terminal."
+        },
+        "currentQuestionIndex": {
+          "type": "integer",
+          "description": "Zero-based index of the current question (0..4)."
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Total questions in the round (5)."
+        },
+        "questionStartedAtMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds when the current 12-second question began."
+        },
+        "questionKey": {
+          "type": "string",
+          "description": "Composite question key (category:topic:level:id)."
+        },
+        "questionText": {
+          "type": "string",
+          "description": "Arabic question text."
+        },
+        "questionCategoryAr": {
+          "type": "string",
+          "description": "Arabic category label."
+        },
+        "questionTopicAr": {
+          "type": "string",
+          "description": "Arabic topic label."
+        },
+        "questionLevelAr": {
+          "type": "string",
+          "description": "Arabic difficulty label."
+        },
+        "options": {
+          "type": "array",
+          "description": "Shuffled answer options (0 in LOBBY, 3 during ACTIVE/REVEAL/PODIUM)."
+        },
+        "correctIndex": {
+          "type": "integer",
+          "description": "-1 during LOBBY/ACTIVE to prevent client peeking; 0..2 during REVEAL/PODIUM."
+        },
+        "sourceLink": {
+          "type": "string",
+          "description": "Optional Dorar.net source URL revealed only during REVEAL."
+        },
+        "quickFact": {
+          "type": "string",
+          "description": "Optional quick fact from facts.json revealed only during REVEAL."
+        },
+        "players": {
+          "type": "object",
+          "description": "Bounded map (max 12) of playerUid -> player state (uid, name, avatarId, isHost, score, correctCount, streak, lastAnsweredQuestion, lastAnswerIndex, lastRemainingMs, scoredQuestionIndex, lastPointsEarned, lastSpeedBonus)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "roomCode",
+        "hostUid",
+        "section",
+        "difficulty",
+        "status",
+        "currentQuestionIndex",
+        "totalQuestions",
+        "questionStartedAtMs",
+        "questionKey",
+        "questionText",
+        "questionCategoryAr",
+        "questionTopicAr",
+        "questionLevelAr",
+        "options",
+        "correctIndex",
+        "players",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FamilyChallengePeriod": {
+      "title": "FamilyChallengePeriod",
+      "description": "Shared Friday weekly or Ramadan daily challenge leaderboard for one family and period. Enforces 1 attempt per authenticated UID.",
+      "type": "object",
+      "properties": {
+        "familyCode": {
+          "type": "string",
+          "description": "Permanent uppercase family code (4..16 chars)."
+        },
+        "periodKey": {
+          "type": "string",
+          "description": "Deterministic period identifier (e.g. FRIDAY_2026_12_18 or RAMADAN_1448_1)."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID of the first family member to submit an entry for this period."
+        },
+        "entries": {
+          "type": "object",
+          "description": "Bounded map (max 30) of userUid -> WeeklyEntry object. Each UID may write once per period."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["familyCode", "periodKey", "createdByUid", "entries", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user preferences (nickname, avatar, permanent family code, last room code)."
+    },
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/OnlineRoom" },
+      "description": "Live multiplayer Majlis room accessed directly by its 6-digit room code."
+    },
+    "/family_challenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/FamilyChallengePeriod" },
+      "description": "Shared family leaderboard for a specific Friday week or Ramadan day, keyed by {familyCode}__{periodKey}."
+    }
+  }
+}

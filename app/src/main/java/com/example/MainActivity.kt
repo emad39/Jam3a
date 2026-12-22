@@ -28,15 +28,28 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.authStateFlow
+import com.example.auth.signOutFromMajlis
+import com.example.data.CloudMajlisRepository
+import com.example.data.QuizRepository
+import com.example.data.WeeklyStorage
 import com.example.ui.components.GeometricPatternBackground
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ExplorerScreen
 import com.example.ui.screens.GamePlayScreen
 import com.example.ui.screens.HomeScreen
@@ -46,6 +59,10 @@ import com.example.ui.theme.MajlisTheme
 import com.example.viewmodel.AppTab
 import com.example.viewmodel.MajlisViewModel
 import com.example.viewmodel.SessionPhase
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,14 +70,54 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MajlisTheme {
-                MajlisApp()
+                MajlisRoot()
             }
         }
     }
 }
 
 @Composable
-fun MajlisApp(viewModel: MajlisViewModel = viewModel()) {
+fun MajlisRoot() {
+    val authFlow = remember { Firebase.auth.authStateFlow() }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+
+    if (currentUser == null) {
+        GeometricPatternBackground {
+            AuthScreen(onAuthSuccess = {})
+        }
+    } else {
+        val signedInUser = currentUser ?: return
+        key(signedInUser.uid) {
+            AuthenticatedMajlisApp(user = signedInUser)
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedMajlisApp(user: FirebaseUser) {
+    val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val authScope = rememberCoroutineScope()
+
+    val viewModel: MajlisViewModel = viewModel(
+        key = user.uid,
+        factory = viewModelFactory {
+            initializer {
+                val db = FirebaseFirestore.getInstance(
+                    appContext.getString(R.string.firestore_database_id)
+                )
+                MajlisViewModel(
+                    repository = QuizRepository(appContext),
+                    cloudRepository = CloudMajlisRepository(db = db),
+                    weeklyStorage = WeeklyStorage(appContext),
+                    currentUserId = user.uid,
+                    defaultDisplayName = user.displayName?.trim().orEmpty().ifBlank { "مشارك" }
+                )
+            }
+        }
+    )
+
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val inSession = state.phase != SessionPhase.IDLE
 
@@ -171,8 +228,6 @@ fun MajlisApp(viewModel: MajlisViewModel = viewModel()) {
                         state = state,
                         onSelectSection = viewModel::selectSection,
                         onSelectDifficulty = viewModel::selectDifficulty,
-                        onAddPlayer = viewModel::addLobbyPlayer,
-                        onRemovePlayer = viewModel::removeLobbyPlayer,
                         onStartRound = viewModel::startLobbyRound,
                         onExitLobby = viewModel::exitToHome,
                         contentPadding = innerPadding
@@ -182,10 +237,9 @@ fun MajlisApp(viewModel: MajlisViewModel = viewModel()) {
                 inSession -> {
                     GamePlayScreen(
                         state = state,
-                        onConfirmTurnReady = viewModel::confirmPlayerTurnReady,
                         onSubmitAnswer = viewModel::submitAnswer,
                         onAdvanceFromReveal = viewModel::advanceFromReveal,
-                        onPlayAgain = viewModel::playAnotherRoundInRoom,
+                        onStartNewRoom = viewModel::startNewOnlineRoomFromPodium,
                         onExitToHome = viewModel::exitToHome,
                         contentPadding = innerPadding
                     )
@@ -197,8 +251,16 @@ fun MajlisApp(viewModel: MajlisViewModel = viewModel()) {
                             state = state,
                             onCreateRoom = viewModel::createRoom,
                             onJoinRoom = viewModel::joinRoomWithCode,
+                            onReconnectLastRoom = viewModel::reconnectLastRoom,
                             onOpenWeekly = { viewModel.selectTab(AppTab.WEEKLY) },
                             onOpenExplorer = { viewModel.selectTab(AppTab.EXPLORER) },
+                            onSignOut = {
+                                viewModel.prepareForSignOut()
+                                signOutFromMajlis(
+                                    credentialManager = credentialManager,
+                                    scope = authScope
+                                )
+                            },
                             contentPadding = innerPadding
                         )
                         AppTab.WEEKLY -> WeeklyScreen(

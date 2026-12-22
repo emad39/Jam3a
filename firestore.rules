@@ -1,0 +1,253 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Primitive Helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[0-9]{6}$');
+    }
+
+    function isValidFamilyCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 16 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // ---- Entity Validation Helpers ----
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['userId', 'displayName', 'avatarId', 'familyCode', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'displayName', 'avatarId', 'familyCode', 'lastRoomCode', 'createdAt', 'updatedAt']) &&
+             data.userId is string && data.userId == uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 30 &&
+             data.avatarId is int && data.avatarId >= 0 && data.avatarId <= 9 &&
+             isValidFamilyCode(data.familyCode) &&
+             (!('lastRoomCode' in data) || data.lastRoomCode == null || (data.lastRoomCode is string && (data.lastRoomCode == '' || isValidRoomCode(data.lastRoomCode)))) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlayerEntry(entry, expectedUid) {
+      return entry is map &&
+             entry.keys().hasAll([
+               'uid', 'name', 'avatarId', 'hostFlag', 'score', 'correctCount', 'streak',
+               'lastAnsweredQuestion', 'lastAnswerIndex', 'lastRemainingMs',
+               'scoredQuestionIndex', 'lastPointsEarned', 'lastSpeedBonus'
+             ]) &&
+             entry.keys().hasOnly([
+               'uid', 'name', 'avatarId', 'hostFlag', 'score', 'correctCount', 'streak',
+               'lastAnsweredQuestion', 'lastAnswerIndex', 'lastRemainingMs',
+               'scoredQuestionIndex', 'lastPointsEarned', 'lastSpeedBonus'
+             ]) &&
+             entry.uid is string && entry.uid == expectedUid &&
+             entry.name is string && entry.name.size() >= 1 && entry.name.size() <= 30 &&
+             entry.avatarId is int && entry.avatarId >= 0 && entry.avatarId <= 9 &&
+             entry.hostFlag is bool &&
+             entry.score is int && entry.score >= 0 && entry.score <= 20000 &&
+             entry.correctCount is int && entry.correctCount >= 0 && entry.correctCount <= 20 &&
+             entry.streak is int && entry.streak >= 0 && entry.streak <= 20 &&
+             entry.lastAnsweredQuestion is int && entry.lastAnsweredQuestion >= -1 && entry.lastAnsweredQuestion <= 20 &&
+             entry.lastAnswerIndex is int && entry.lastAnswerIndex >= -1 && entry.lastAnswerIndex <= 3 &&
+             entry.lastRemainingMs is int && entry.lastRemainingMs >= 0 && entry.lastRemainingMs <= 12000 &&
+             entry.scoredQuestionIndex is int && entry.scoredQuestionIndex >= -1 && entry.scoredQuestionIndex <= 20 &&
+             entry.lastPointsEarned is int && entry.lastPointsEarned >= 0 && entry.lastPointsEarned <= 1000 &&
+             entry.lastSpeedBonus is int && entry.lastSpeedBonus >= 0 && entry.lastSpeedBonus <= 500;
+    }
+
+    function isValidOnlineRoom(data, roomCode) {
+      return data.keys().hasAll([
+               'roomCode', 'hostUid', 'section', 'difficulty', 'status',
+               'currentQuestionIndex', 'totalQuestions', 'questionStartedAtMs',
+               'questionKey', 'questionText', 'questionCategoryAr', 'questionTopicAr',
+               'questionLevelAr', 'options', 'correctIndex', 'players', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'roomCode', 'hostUid', 'section', 'difficulty', 'status',
+               'currentQuestionIndex', 'totalQuestions', 'questionStartedAtMs',
+               'questionKey', 'questionText', 'questionCategoryAr', 'questionTopicAr',
+               'questionLevelAr', 'options', 'correctIndex', 'sourceLink', 'quickFact',
+               'players', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidRoomCode(data.roomCode) && data.roomCode == roomCode &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.section in ['SIRAH', 'PROPHETS', 'GENERAL', 'QURAN'] &&
+             data.difficulty in ['EASY', 'MEDIUM', 'HARD', 'MIXED'] &&
+             data.status in ['LOBBY', 'ACTIVE', 'REVEAL', 'PODIUM'] &&
+             data.currentQuestionIndex is int && data.currentQuestionIndex >= 0 && data.currentQuestionIndex <= 10 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 10 &&
+             data.questionStartedAtMs is int && data.questionStartedAtMs >= 0 &&
+             data.questionKey is string && data.questionKey.size() <= 120 &&
+             data.questionText is string && data.questionText.size() <= 800 &&
+             data.questionCategoryAr is string && data.questionCategoryAr.size() <= 80 &&
+             data.questionTopicAr is string && data.questionTopicAr.size() <= 120 &&
+             data.questionLevelAr is string && data.questionLevelAr.size() <= 40 &&
+             data.options is list && data.options.size() <= 4 &&
+             (data.options.size() == 0 || (data.options[0] is string && data.options[0].size() <= 400)) &&
+             data.correctIndex is int && data.correctIndex >= -1 && data.correctIndex <= 3 &&
+             (data.status != 'ACTIVE' || data.correctIndex == -1) &&
+             (!('sourceLink' in data) || data.sourceLink == null || (data.sourceLink is string && data.sourceLink.size() <= 500)) &&
+             (!('quickFact' in data) || data.quickFact == null || (data.quickFact is string && data.quickFact.size() <= 1000)) &&
+             data.players is map && data.players.size() >= 1 && data.players.size() <= 12 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWeeklyEntry(entry, expectedUid) {
+      return entry is map &&
+             entry.keys().hasAll(['uid', 'playerName', 'avatarId', 'score', 'correctCount', 'totalQuestions', 'completedAtMs']) &&
+             entry.keys().hasOnly(['uid', 'playerName', 'avatarId', 'score', 'correctCount', 'totalQuestions', 'completedAtMs']) &&
+             entry.uid is string && entry.uid == expectedUid &&
+             entry.playerName is string && entry.playerName.size() >= 1 && entry.playerName.size() <= 30 &&
+             entry.avatarId is int && entry.avatarId >= 0 && entry.avatarId <= 9 &&
+             entry.score is int && entry.score >= 0 && entry.score <= 10000 &&
+             entry.correctCount is int && entry.correctCount >= 0 && entry.correctCount <= 10 &&
+             entry.totalQuestions is int && entry.totalQuestions >= 1 && entry.totalQuestions <= 10 &&
+             entry.completedAtMs is int && entry.completedAtMs > 0;
+    }
+
+    function isValidFamilyChallenge(data, challengeId) {
+      return data.keys().hasAll(['familyCode', 'periodKey', 'createdByUid', 'entries', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['familyCode', 'periodKey', 'createdByUid', 'entries', 'createdAt', 'updatedAt']) &&
+             isValidFamilyCode(data.familyCode) &&
+             data.periodKey is string && data.periodKey.size() >= 4 && data.periodKey.size() <= 40 &&
+             data.periodKey.matches('^[A-Z0-9_]+$') &&
+             challengeId == (data.familyCode + '__' + data.periodKey) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.entries is map && data.entries.size() >= 1 && data.entries.size() <= 30 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // ---- Collection 1: /users/{userId} ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'avatarId', 'familyCode', 'lastRoomCode', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // ---- Collection 2: /rooms/{roomCode} ----
+    match /rooms/{roomCode} {
+      // Knowing the 6-digit room code grants read access to that single room; listing is forbidden.
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       isValidOnlineRoom(incoming(), roomCode) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().status == 'LOBBY' &&
+                       incoming().players.keys().hasOnly([request.auth.uid]) &&
+                       isValidPlayerEntry(incoming().players[request.auth.uid], request.auth.uid) &&
+                       incoming().players[request.auth.uid].hostFlag == true;
+
+      allow update: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       isValidOnlineRoom(incoming(), roomCode) &&
+                       // Terminal state locking: once PODIUM is reached, no further updates are allowed
+                       existing().status != 'PODIUM' &&
+                       // Immutable room metadata
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action A: Host updates lobby settings (section / difficulty) while in LOBBY
+                         (
+                           existing().hostUid == request.auth.uid &&
+                           existing().status == 'LOBBY' &&
+                           incoming().status == 'LOBBY' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['section', 'difficulty', 'updatedAt'])
+                         ) ||
+                         // Action B: Host transitions game state (LOBBY -> ACTIVE, ACTIVE -> REVEAL, REVEAL -> ACTIVE/PODIUM)
+                         (
+                           existing().hostUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'currentQuestionIndex', 'totalQuestions', 'questionStartedAtMs',
+                             'questionKey', 'questionText', 'questionCategoryAr', 'questionTopicAr',
+                             'questionLevelAr', 'options', 'correctIndex', 'sourceLink', 'quickFact', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action C: Any signed-in player joins, locks their own answer, or records their own score
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['players', 'updatedAt']) &&
+                           incoming().players.diff(existing().players).affectedKeys().hasOnly([request.auth.uid]) &&
+                           (request.auth.uid in incoming().players) &&
+                           isValidPlayerEntry(incoming().players[request.auth.uid], request.auth.uid) &&
+                           incoming().players[request.auth.uid].hostFlag == (request.auth.uid == existing().hostUid)
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       existing().hostUid == request.auth.uid;
+    }
+
+    // ---- Collection 3: /family_challenges/{challengeId} ----
+    match /family_challenges/{challengeId} {
+      // Direct lookup by {familyCode}__{periodKey}; listing across families is forbidden.
+      allow get: if isSignedIn() && isValidId(challengeId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(challengeId) &&
+                       isValidFamilyChallenge(incoming(), challengeId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().entries.keys().hasOnly([request.auth.uid]) &&
+                       isValidWeeklyEntry(incoming().entries[request.auth.uid], request.auth.uid);
+
+      allow update: if isSignedIn() &&
+                       isValidId(challengeId) &&
+                       isValidFamilyChallenge(incoming(), challengeId) &&
+                       // Immutable header fields
+                       incoming().familyCode == existing().familyCode &&
+                       incoming().periodKey == existing().periodKey &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       // Action: A family member submits their single attempt for this period
+                       !(request.auth.uid in existing().entries) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['entries', 'updatedAt']) &&
+                       incoming().entries.diff(existing().entries).affectedKeys().hasOnly([request.auth.uid]) &&
+                       (request.auth.uid in incoming().entries) &&
+                       isValidWeeklyEntry(incoming().entries[request.auth.uid], request.auth.uid);
+
+      allow delete: if false;
+    }
+  }
+}

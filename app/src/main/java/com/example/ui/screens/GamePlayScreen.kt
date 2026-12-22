@@ -26,11 +26,11 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -73,10 +73,9 @@ import com.example.viewmodel.SessionPhase
 @Composable
 fun GamePlayScreen(
     state: MajlisUiState,
-    onConfirmTurnReady: () -> Unit,
     onSubmitAnswer: (Int) -> Unit,
     onAdvanceFromReveal: () -> Unit,
-    onPlayAgain: () -> Unit,
+    onStartNewRoom: () -> Unit,
     onExitToHome: () -> Unit,
     contentPadding: PaddingValues
 ) {
@@ -87,11 +86,6 @@ fun GamePlayScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         when (state.phase) {
-            SessionPhase.HANDOFF -> PlayerHandoffContent(
-                state = state,
-                onReady = onConfirmTurnReady,
-                onExit = onExitToHome
-            )
             SessionPhase.QUESTION_ACTIVE -> ActiveQuestionContent(
                 state = state,
                 onSelectOption = onSubmitAnswer,
@@ -104,85 +98,11 @@ fun GamePlayScreen(
             )
             SessionPhase.PODIUM -> PodiumContent(
                 state = state,
-                onPlayAgain = onPlayAgain,
+                onStartNewRoom = onStartNewRoom,
                 onExitToHome = onExitToHome
             )
             else -> Unit
         }
-    }
-}
-
-@Composable
-private fun PlayerHandoffContent(
-    state: MajlisUiState,
-    onReady: () -> Unit,
-    onExit: () -> Unit
-) {
-    val player = state.currentTurnPlayer ?: return
-    val qNum = (state.activeQuestion?.questionNumber ?: 1)
-    val total = (state.activeQuestion?.totalQuestions ?: 5)
-
-    Column(
-        modifier = Modifier
-            .widthIn(max = 560.dp)
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            GoldAccentPill(text = "السؤال $qNum من $total")
-            IconButton(onClick = onExit) {
-                Icon(Icons.Filled.Close, contentDescription = "إنهاء الجولة")
-            }
-        }
-
-        Card(
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                AvatarBadge(avatarId = player.avatarId, size = 84.dp, highlighted = true)
-                Text(
-                    text = "دور ${player.name}",
-                    style = MaterialTheme.typography.headlineLarge,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "سلّم الهاتف إلى ${player.name} ثم اضغط «أنا جاهز» لبدء عدّاد الـ 12 ثانية.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                Button(
-                    onClick = onReady,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(62.dp)
-                        .testTag("player_ready_button"),
-                    shape = RoundedCornerShape(18.dp)
-                ) {
-                    Text(
-                        text = "أنا جاهز — ابدأ العدّاد",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
@@ -193,7 +113,7 @@ private fun ActiveQuestionContent(
     onExit: () -> Unit
 ) {
     val question = state.activeQuestion ?: return
-    val currentPlayer = state.currentTurnPlayer
+    val myPlayer = state.currentUserPlayer
     val optionColors = listOf(ChoiceEmerald, ChoiceBronze, ChoiceTeal)
     val optionBadges = listOf("أ", "ب", "ج")
 
@@ -229,7 +149,10 @@ private fun ActiveQuestionContent(
                 totalMillis = state.questionDurationMillis
             )
 
-            IconButton(onClick = onExit) {
+            IconButton(
+                onClick = onExit,
+                modifier = Modifier.testTag("active_exit_button")
+            ) {
                 Icon(Icons.Filled.Close, contentDescription = "خروج")
             }
         }
@@ -244,18 +167,28 @@ private fun ActiveQuestionContent(
             trackColor = MaterialTheme.colorScheme.surfaceVariant
         )
 
-        if (currentPlayer != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                AvatarBadge(avatarId = currentPlayer.avatarId, size = 36.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (myPlayer != null) {
+                AvatarBadge(avatarId = myPlayer.avatarId, size = 36.dp)
                 Text(
-                    text = "${currentPlayer.name} • ${currentPlayer.score} نقطة",
+                    text = "${myPlayer.name} • ${myPlayer.score} نقطة",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f)
                 )
+            } else {
                 Spacer(modifier = Modifier.weight(1f))
+            }
+
+            if (!state.isWeeklyMode && state.players.size > 1) {
+                GoldAccentPill(
+                    text = "أجاب ${state.answeredCountForCurrentQuestion} من ${state.players.size}"
+                )
+            } else {
                 GoldAccentPill(text = question.levelAr)
             }
         }
@@ -289,14 +222,19 @@ private fun ActiveQuestionContent(
         // 3 Large Tactile Answer Buttons (accessible for elders & kids)
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             question.options.forEachIndexed { index, optionText ->
-                val bg = optionColors[index % optionColors.size]
+                val baseBg = optionColors[index % optionColors.size]
+                val isSelected = state.hasCurrentUserAnswered && state.selectedOptionForCurrentTurn == index
+                val isDimmed = state.hasCurrentUserAnswered && !isSelected
+                val bg = if (isDimmed) baseBg.copy(alpha = 0.45f) else baseBg
                 val badge = optionBadges.getOrElse(index) { "${index + 1}" }
 
                 Surface(
                     onClick = { onSelectOption(index) },
+                    enabled = !state.hasCurrentUserAnswered,
                     shape = RoundedCornerShape(20.dp),
                     color = bg,
-                    shadowElevation = 3.dp,
+                    border = if (isSelected) BorderStroke(3.dp, GoldBright) else null,
+                    shadowElevation = if (isDimmed) 0.dp else 3.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("answer_option_$index")
@@ -315,12 +253,21 @@ private fun ActiveQuestionContent(
                                 .background(Color.White.copy(alpha = 0.22f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = badge,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "إجابتك المختارة",
+                                    tint = GoldBright,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = badge,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
                         }
                         Text(
                             text = optionText,
@@ -329,6 +276,37 @@ private fun ActiveQuestionContent(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                }
+            }
+        }
+
+        // Calm locked-in waiting banner in live online mode
+        if (state.hasCurrentUserAnswered && !state.isWeeklyMode) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("answer_locked_banner")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.HourglassTop,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Text(
+                        text = "تم تثبيت إجابتك — بانتظار بقية المشاركين أو انتهاء الوقت…",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
                 }
             }
         }
@@ -345,8 +323,10 @@ private fun QuestionRevealContent(
 ) {
     val revealed = state.revealedQuestion ?: return
     val context = LocalContext.current
-    val singleOutcome = revealed.playerOutcomes.singleOrNull()
+    val myOutcome = revealed.playerOutcomes.firstOrNull { it.playerId == state.currentUserId }
+        ?: revealed.playerOutcomes.singleOrNull()
     val isLastQuestion = revealed.questionNumber >= revealed.totalQuestions
+    val canAdvance = state.isCurrentUserHost || state.isWeeklyMode
 
     Column(
         modifier = Modifier
@@ -362,19 +342,22 @@ private fun QuestionRevealContent(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             GoldAccentPill(text = "نتيجة السؤال ${revealed.questionNumber} من ${revealed.totalQuestions}")
-            IconButton(onClick = onExit) {
+            IconButton(
+                onClick = onExit,
+                modifier = Modifier.testTag("reveal_exit_button")
+            ) {
                 Icon(Icons.Filled.Close, contentDescription = "إنهاء")
             }
         }
 
-        // Single-player feedback banner (or multi-player summary)
-        if (singleOutcome != null) {
-            val isCorrect = singleOutcome.isCorrect
+        // Current player's personal feedback banner
+        if (myOutcome != null) {
+            val isCorrect = myOutcome.isCorrect
             val bannerBg = if (isCorrect) SuccessContainer else ErrorContainer
             val bannerFg = if (isCorrect) SuccessGreen else ErrorTerracotta
             val headline = when {
                 isCorrect -> stringResource(R.string.status_correct)
-                singleOutcome.selectedIndex == null -> stringResource(R.string.status_timeout)
+                myOutcome.selectedIndex == null -> stringResource(R.string.status_timeout)
                 else -> stringResource(R.string.status_wrong)
             }
             Card(
@@ -404,7 +387,7 @@ private fun QuestionRevealContent(
                         )
                         if (isCorrect) {
                             Text(
-                                text = "+${singleOutcome.pointsEarned} نقطة (منها +${singleOutcome.speedBonus} مكافأة سرعة)",
+                                text = "+${myOutcome.pointsEarned} نقطة (منها +${myOutcome.speedBonus} مكافأة سرعة)",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = bannerFg
                             )
@@ -483,8 +466,10 @@ private fun QuestionRevealContent(
                 if (!revealed.sourceLink.isNullOrBlank()) {
                     OutlinedButton(
                         onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(revealed.sourceLink))
-                            context.startActivity(intent)
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(revealed.sourceLink))
+                                context.startActivity(intent)
+                            }
                         },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
@@ -522,11 +507,15 @@ private fun QuestionRevealContent(
                 )
                 state.sortedPlayers.forEachIndexed { idx, player ->
                     val outcome = revealed.playerOutcomes.firstOrNull { it.playerId == player.id }
+                    val isMe = player.id == state.currentUserId
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                            .background(
+                                if (isMe) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            )
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -537,9 +526,12 @@ private fun QuestionRevealContent(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.secondary
                         )
-                        AvatarBadge(avatarId = player.avatarId, size = 38.dp)
+                        AvatarBadge(avatarId = player.avatarId, size = 38.dp, highlighted = isMe)
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = player.name, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = if (isMe) "${player.name} (أنت)" else player.name,
+                                style = MaterialTheme.typography.titleMedium
+                            )
                             if (outcome != null && outcome.pointsEarned > 0) {
                                 Text(
                                     text = "+${outcome.pointsEarned} نقطة (سرعة +${outcome.speedBonus})",
@@ -564,28 +556,62 @@ private fun QuestionRevealContent(
             }
         }
 
-        // Host Next CTA
-        Button(
-            onClick = onNext,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(62.dp)
-                .testTag("next_question_button"),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Text(
-                text = if (isLastQuestion) {
-                    stringResource(R.string.action_show_podium)
-                } else {
-                    stringResource(R.string.action_next_question)
-                },
-                style = MaterialTheme.typography.titleLarge
-            )
-            Spacer(modifier = Modifier.size(8.dp))
-            Icon(
-                imageVector = if (isLastQuestion) Icons.Filled.EmojiEvents else Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null
-            )
+        // Host Next CTA OR Guest Waiting Card
+        if (canAdvance) {
+            Button(
+                onClick = onNext,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(62.dp)
+                    .testTag("next_question_button"),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Text(
+                    text = if (isLastQuestion) {
+                        stringResource(R.string.action_show_podium)
+                    } else {
+                        stringResource(R.string.action_next_question)
+                    },
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Icon(
+                    imageVector = if (isLastQuestion) Icons.Filled.EmojiEvents else Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null
+                )
+            }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("guest_waiting_next_banner")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.HourglassTop,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Text(
+                        text = if (isLastQuestion) {
+                            "بانتظار المضيف لعرض منصة التتويج…"
+                        } else {
+                            "بانتظار المضيف للانتقال إلى السؤال التالي…"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -595,7 +621,7 @@ private fun QuestionRevealContent(
 @Composable
 private fun PodiumContent(
     state: MajlisUiState,
-    onPlayAgain: () -> Unit,
+    onStartNewRoom: () -> Unit,
     onExitToHome: () -> Unit
 ) {
     val ranked = state.sortedPlayers
@@ -624,7 +650,23 @@ private fun PodiumContent(
             color = MaterialTheme.colorScheme.primary
         )
         if (state.isWeeklyMode) {
-            GoldAccentPill(text = "تم تسجيل نتيجتك في لوحة متصدري العائلة")
+            if (!state.weeklyError.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ErrorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = state.weeklyError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ErrorTerracotta,
+                        modifier = Modifier.padding(12.dp),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                GoldAccentPill(text = "تم تسجيل نتيجتك سحابياً في لوحة متصدري العائلة")
+            }
         }
 
         // Top 3 Podium visual
@@ -674,6 +716,7 @@ private fun PodiumContent(
                     style = MaterialTheme.typography.titleLarge
                 )
                 ranked.forEachIndexed { idx, p ->
+                    val isMe = p.id == state.currentUserId
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -684,9 +727,12 @@ private fun PodiumContent(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.secondary
                         )
-                        AvatarBadge(avatarId = p.avatarId, size = 40.dp)
+                        AvatarBadge(avatarId = p.avatarId, size = 40.dp, highlighted = isMe)
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = p.name, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = if (isMe) "${p.name} (أنت)" else p.name,
+                                style = MaterialTheme.typography.titleMedium
+                            )
                             Text(
                                 text = "${p.correctCount} إجابات صحيحة من 5",
                                 style = MaterialTheme.typography.bodySmall,
@@ -706,7 +752,7 @@ private fun PodiumContent(
 
         if (!state.isWeeklyMode) {
             Button(
-                onClick = onPlayAgain,
+                onClick = onStartNewRoom,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(60.dp)
@@ -715,7 +761,7 @@ private fun PodiumContent(
             ) {
                 Icon(Icons.Filled.Replay, contentDescription = null)
                 Spacer(modifier = Modifier.size(8.dp))
-                Text(stringResource(R.string.action_play_again), style = MaterialTheme.typography.titleMedium)
+                Text("إنشاء جولة جديدة", style = MaterialTheme.typography.titleMedium)
             }
         }
 
