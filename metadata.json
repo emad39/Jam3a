@@ -1,0 +1,6 @@
+{
+  "name": "مجلس",
+  "description": "مسابقات دينية عائلية مباشرة بالعربية بأسلوب Kahoot مستندة إلى قاعدة أسئلة الدرر السنية، مع وضع الجمعة والرمضانيات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

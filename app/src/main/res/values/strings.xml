@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مجلس</string>
+    <string name="app_tagline">مسابقات دينية عائلية مباشرة</string>
+    <string name="nav_majlis">المجلس</string>
+    <string name="nav_weekly">الجمعة ورمضان</string>
+    <string name="nav_explorer">قاعدة الأسئلة</string>
+
+    <string name="action_create_room">إنشاء غرفة مجلس</string>
+    <string name="action_join_room">الدخول برمز غرفة</string>
+    <string name="action_start_round">ابدأ الجولة (60 ثانية)</string>
+    <string name="action_next_question">السؤال التالي</string>
+    <string name="action_show_podium">منصة التتويج</string>
+    <string name="action_play_again">جولة جديدة</string>
+    <string name="action_back_home">العودة للمجلس</string>
+    <string name="action_share_room">مشاركة الرمز</string>
+    <string name="action_open_source">قراءة المصدر (الدرر السنية)</string>
+    <string name="action_add_player">إضافة لاعب</string>
+    <string name="action_start_weekly">ابدأ تحدي العائلة</string>
+
+    <string name="label_room_code">رمز الغرفة</string>
+    <string name="label_family_code">رمز العائلة الدائم</string>
+    <string name="label_player_name">اسم المشارك</string>
+    <string name="label_choose_avatar">اختر رمزك</string>
+    <string name="label_choose_section">اختر القسم</string>
+    <string name="label_choose_difficulty">مستوى الصعوبة</string>
+    <string name="label_quick_fact">معلومة سريعة</string>
+    <string name="label_correct_answer">الإجابة الصحيحة</string>
+    <string name="label_standings">الترتيب الحالي</string>
+    <string name="label_podium_title">منصة التتويج</string>
+    <string name="label_lobby_players">المشاركون في المجلس</string>
+
+    <string name="status_loading_db">جارٍ تحميل بنك الأسئلة الموثّقة…</string>
+    <string name="status_correct">أحسنت! إجابة صحيحة</string>
+    <string name="status_wrong">حاول في السؤال القادم</string>
+    <string name="status_timeout">انتهى الوقت!</string>
+    <string name="status_already_attempted">هذا العضو شارك بالفعل في تحدي هذه الدورة (محاولة واحدة لكل عضو).</string>
+
+    <string name="cd_hero_banner">صورة ترحيبية لمجلس عائلي دافئ بزخارف إسلامية</string>
+    <string name="cd_back">رجوع</string>
+    <string name="cd_share">مشاركة</string>
+    <string name="cd_remove_player">إزالة المشارك</string>
+    <string name="cd_timer">المؤقت التنازلي</string>
+</resources>
