@@ -174,7 +174,7 @@ fun onGoogleSignInClicked(
             val isShaMismatch = installedSha1 != null && !installedSha1.equals(EXPECTED_FIREBASE_SHA1, ignoreCase = true)
             if (isShaMismatch) {
                 onAuthError(
-                    "توقيع ملف APK (SHA-1) لا يطابق بصمة Firebase المسجّلة، لذلك ترفض Google إتمام الدخول. حمّل APK من AI Studio أو أضف سر DEBUG_KEYSTORE_BASE64 في GitHub."
+                    "توقيع هذه النسخة غير مسجّل في Firebase.\nأضف هذه البصمة (SHA-1) في Firebase Console أو نزّل APK من AI Studio:\n$installedSha1"
                 )
             } else if (msg.contains("28444") || msg.contains("Developer", ignoreCase = true)) {
                 onAuthError("تعذّر التحقق من إعدادات Google Sign-In: $msg")
@@ -187,7 +187,7 @@ fun onGoogleSignInClicked(
             val isShaMismatch = installedSha1 != null && !installedSha1.equals(EXPECTED_FIREBASE_SHA1, ignoreCase = true)
             if (isShaMismatch) {
                 onAuthError(
-                    "توقيع ملف APK (SHA-1) لا يطابق بصمة Firebase المسجّلة. أعد بناء التطبيق باستخدام مفتاح debug.keystore.base64 الصحيح أو حمّله من AI Studio."
+                    "توقيع هذه النسخة غير مسجّل في Firebase.\nأضف هذه البصمة (SHA-1) في Firebase Console أو نزّل APK من AI Studio:\n$installedSha1"
                 )
             } else {
                 onAuthError("تعذّر تسجيل الدخول بحساب Google: ${e.errorMessage ?: e.localizedMessage ?: e.type}")
