@@ -3,12 +3,15 @@ package com.example.auth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -28,13 +31,38 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 
 private const val AUTH_TAG = "Auth"
+private const val EXPECTED_FIREBASE_SHA1 = "7F:FC:1B:34:E4:5A:F4:16:DD:83:05:0D:9A:46:79:C5:F6:8E:E2:01"
 
 private tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+@Suppress("DEPRECATION")
+fun getInstalledAppSha1(context: Context): String? {
+    return try {
+        val pm = context.packageManager
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            val signingInfo = info.signingInfo ?: return null
+            if (signingInfo.hasMultipleSigners()) {
+                signingInfo.apkContentsSigners
+            } else {
+                signingInfo.signingCertificateHistory
+            }
+        } else {
+            pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures
+        }
+        val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return null
+        val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+        digest.joinToString(":") { b -> "%02X".format(b) }
+    } catch (_: Exception) {
+        null
+    }
 }
 
 fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
@@ -141,7 +169,29 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val installedSha1 = getInstalledAppSha1(context)
+            val msg = e.message.orEmpty()
+            val isShaMismatch = installedSha1 != null && !installedSha1.equals(EXPECTED_FIREBASE_SHA1, ignoreCase = true)
+            if (isShaMismatch) {
+                onAuthError(
+                    "توقيع ملف APK (SHA-1) لا يطابق بصمة Firebase المسجّلة، لذلك ترفض Google إتمام الدخول. حمّل APK من AI Studio أو أضف سر DEBUG_KEYSTORE_BASE64 في GitHub."
+                )
+            } else if (msg.contains("28444") || msg.contains("Developer", ignoreCase = true)) {
+                onAuthError("تعذّر التحقق من إعدادات Google Sign-In: $msg")
+            } else {
+                onAuthCancelled()
+            }
+        } catch (e: GetCredentialException) {
+            Log.e(AUTH_TAG, "Google Sign-In credential error: ${e.type} - ${e.message}", e)
+            val installedSha1 = getInstalledAppSha1(context)
+            val isShaMismatch = installedSha1 != null && !installedSha1.equals(EXPECTED_FIREBASE_SHA1, ignoreCase = true)
+            if (isShaMismatch) {
+                onAuthError(
+                    "توقيع ملف APK (SHA-1) لا يطابق بصمة Firebase المسجّلة. أعد بناء التطبيق باستخدام مفتاح debug.keystore.base64 الصحيح أو حمّله من AI Studio."
+                )
+            } else {
+                onAuthError("تعذّر تسجيل الدخول بحساب Google: ${e.errorMessage ?: e.localizedMessage ?: e.type}")
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
